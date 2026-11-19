@@ -1,6 +1,5 @@
 import * as XLSX from 'xlsx';
-import { VisaClient } from '../../types';
-import { formatDateDisplay } from '../../utils/dateUtils';
+import { VisaClient, StayPermitReminderItem } from '../../types';
 
 export function exportClientsToExcel(clients: VisaClient[], filename = 'Visa_Database_Bali_Ease.xlsx') {
   // Column structure matching Bali Ease standard
@@ -26,8 +25,7 @@ export function exportClientsToExcel(clients: VisaClient[], filename = 'Visa_Dat
 
   // Ensure 'No Passport' and 'No. Telepon / Phone' columns are formatted as text so leading zeroes are preserved
   const range = XLSX.utils.decode_range(worksheet['!ref'] || 'A1');
-  
-  // Find column indices from header row
+
   let passportColIdx = -1;
   let phoneColIdx = -1;
   for (let C = range.s.c; C <= range.e.c; ++C) {
@@ -56,7 +54,6 @@ export function exportClientsToExcel(clients: VisaClient[], filename = 'Visa_Dat
     }
   }
 
-  // Set column widths
   worksheet['!cols'] = [
     { wch: 6 },  // No
     { wch: 12 }, // Date
@@ -78,5 +75,129 @@ export function exportClientsToExcel(clients: VisaClient[], filename = 'Visa_Dat
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, worksheet, 'Visa Database');
 
+  XLSX.writeFile(workbook, filename);
+}
+
+export function exportRemindersToExcel(
+  items: StayPermitReminderItem[],
+  filename = 'Stay_Permit_Reminder_Selected.xlsx'
+) {
+  const rows = items.map((item, index) => ({
+    'No': index + 1,
+    'Nama Client': item.client.namaClient || '',
+    'No Passport': String(item.client.noPassport || ''),
+    'No. Telepon': String(item.client.clientPhone || ''),
+    'Visa Type / Service': item.client.service || '',
+    'Stay Permit Expiry': item.client.staypermit || '',
+    'Remaining Days': item.remainingDays,
+    'Reminder Stage': item.stage,
+    'Priority': item.priority,
+    'Threshold (Days)': item.thresholdDays,
+    'Sponsor': item.client.sponsor || '',
+    'Rekanan': item.client.rekanan || '',
+    'Status Visa': item.client.status || '',
+  }));
+
+  const worksheet = XLSX.utils.json_to_sheet(rows);
+  const range = XLSX.utils.decode_range(worksheet['!ref'] || 'A1');
+  for (let R = range.s.r + 1; R <= range.e.r; ++R) {
+    const passCell = worksheet[XLSX.utils.encode_cell({ r: R, c: 2 })];
+    if (passCell) {
+      passCell.t = 's';
+      passCell.v = String(passCell.v || '');
+    }
+    const phoneCell = worksheet[XLSX.utils.encode_cell({ r: R, c: 3 })];
+    if (phoneCell) {
+      phoneCell.t = 's';
+      phoneCell.v = String(phoneCell.v || '');
+    }
+  }
+  worksheet['!cols'] = [
+    { wch: 6 },
+    { wch: 24 },
+    { wch: 16 },
+    { wch: 18 },
+    { wch: 22 },
+    { wch: 16 },
+    { wch: 15 },
+    { wch: 14 },
+    { wch: 12 },
+    { wch: 16 },
+    { wch: 22 },
+    { wch: 18 },
+    { wch: 14 },
+  ];
+
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, worksheet, 'Stay Permit Reminder');
+  XLSX.writeFile(workbook, filename);
+}
+
+export interface FollowUpExportRow {
+  client: VisaClient;
+  cycleState: string;
+  followUpStatus: string;
+  firstFollowUpDate: string;
+  assignedCsName: string;
+  lastContactedAt: string;
+  nextFollowUpDate: string;
+  clientResponse: string;
+  remark: string;
+}
+
+export function exportFollowUpsToExcel(
+  rowsData: FollowUpExportRow[],
+  filename = 'Follow_Up_Management_Selected.xlsx'
+) {
+  const rows = rowsData.map((row, index) => ({
+    'No': index + 1,
+    'Nama Client': row.client.namaClient || '',
+    'No Passport': String(row.client.noPassport || ''),
+    'No. Telepon': String(row.client.clientPhone || ''),
+    'Jenis Visa': row.client.service || '',
+    'Expired Stay Permit': row.client.staypermit || '',
+    'Siklus': row.cycleState,
+    'Tgl Follow Up Pertama': row.firstFollowUpDate || '',
+    'CS Bertanggung Jawab': row.assignedCsName || '',
+    'Status Follow Up': row.followUpStatus || '',
+    'Terakhir Dihubungi': row.lastContactedAt || '',
+    'Jadwal Follow Up Berikutnya': row.nextFollowUpDate || '',
+    'Respons Client': row.clientResponse || '',
+    'Remarks / Notes': row.remark || '',
+  }));
+
+  const worksheet = XLSX.utils.json_to_sheet(rows);
+  const range = XLSX.utils.decode_range(worksheet['!ref'] || 'A1');
+  for (let R = range.s.r + 1; R <= range.e.r; ++R) {
+    const passCell = worksheet[XLSX.utils.encode_cell({ r: R, c: 2 })];
+    if (passCell) {
+      passCell.t = 's';
+      passCell.v = String(passCell.v || '');
+    }
+    const phoneCell = worksheet[XLSX.utils.encode_cell({ r: R, c: 3 })];
+    if (phoneCell) {
+      phoneCell.t = 's';
+      phoneCell.v = String(phoneCell.v || '');
+    }
+  }
+  worksheet['!cols'] = [
+    { wch: 6 },
+    { wch: 24 },
+    { wch: 16 },
+    { wch: 18 },
+    { wch: 20 },
+    { wch: 16 },
+    { wch: 12 },
+    { wch: 18 },
+    { wch: 20 },
+    { wch: 22 },
+    { wch: 16 },
+    { wch: 22 },
+    { wch: 25 },
+    { wch: 32 },
+  ];
+
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, worksheet, 'Follow Up Management');
   XLSX.writeFile(workbook, filename);
 }

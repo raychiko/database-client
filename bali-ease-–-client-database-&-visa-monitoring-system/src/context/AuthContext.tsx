@@ -14,6 +14,7 @@ import {
 import {
   doc,
   getDoc,
+  getDocFromServer,
   setDoc,
   collection,
   addDoc,
@@ -34,12 +35,16 @@ import {
 } from '../types';
 import { hashPassword, verifyPassword } from '../utils/crypto';
 
+export const SUPER_ADMIN_EMAIL = 'raychiko83@gmail.com';
+
 interface AuthContextType {
   currentUser: User | null;
   userProfile: UserProfile | null;
   loading: boolean;
+  isSuperAdmin: boolean;
   isAdmin: boolean;
   isCS: boolean;
+  previewRole: 'ADMIN' | 'CS' | null;
   hasPermission: (key: keyof CSPermissions) => boolean;
   loginWithAdminEmail: (email: string, password: string, rememberMe?: boolean) => Promise<void>;
   loginWithCSUserId: (userId: string, password: string) => Promise<void>;
@@ -65,6 +70,8 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
+  const [verifiedSuperAdmin, setVerifiedSuperAdmin] = useState<boolean>(false);
+  const [previewRole, setPreviewRole] = useState<'ADMIN' | 'CS' | null>(null);
   const [loading, setLoading] = useState(true);
 
   // Helper to record audit log
@@ -88,8 +95,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  // Clean up any old dummy CS accounts if present, adhering strictly to:
-  // "Untuk saat ini jangan membuat akun CS secara otomatis. Tidak ada akun CS default atau dummy."
+  // Clean up any old dummy CS accounts if present
   const cleanupLegacyDummyCSIfPresent = async () => {
     try {
       const dummyRef = doc(db, 'users', 'cs_001_sera');
@@ -104,28 +110,43 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   useEffect(() => {
     // Seed master dropdowns and initial reminder rules if empty
-    seedInitialMasterDataAndRemindersIfEmpty('raychiko83@gmail.com', 'admin_primary');
+    seedInitialMasterDataAndRemindersIfEmpty();
     cleanupLegacyDummyCSIfPresent();
 
     // 1. Check Firebase Auth state
     const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
+      setPreviewRole(null);
       if (fbUser) {
         try {
-          const isOwnerAdmin = fbUser.email?.trim().toLowerCase() === 'raychiko83@gmail.com';
+          const cleanEmail = fbUser.email?.trim().toLowerCase() || '';
+          const isOwnerEmail = cleanEmail === SUPER_ADMIN_EMAIL;
 
-          // Verify admin marker in /admins/
+          // Verify admin marker in /admins/ directly from Firestore
           const adminDocRef = doc(db, 'admins', fbUser.uid);
-          const adminSnap = await getDoc(adminDocRef);
-
-          if (isOwnerAdmin && !adminSnap.exists()) {
-            await setDoc(adminDocRef, {
-              email: fbUser.email,
-              role: 'SUPER_ADMIN',
-              createdAt: new Date().toISOString(),
-            }, { merge: true });
+          let adminSnap;
+          try {
+            adminSnap = await getDocFromServer(adminDocRef);
+          } catch {
+            adminSnap = await getDoc(adminDocRef);
           }
 
-          const isSuperAdmin = isOwnerAdmin || adminSnap.exists();
+          if (isOwnerEmail && (!adminSnap.exists() || adminSnap.data()?.role !== 'SUPER_ADMIN')) {
+            await setDoc(
+              adminDocRef,
+              {
+                email: fbUser.email,
+                role: 'SUPER_ADMIN',
+                updatedAt: new Date().toISOString(),
+                createdAt: adminSnap.exists() ? adminSnap.data()?.createdAt : new Date().toISOString(),
+              },
+              { merge: true }
+            );
+            adminSnap = await getDoc(adminDocRef);
+          }
+
+          const adminData = adminSnap.exists() ? adminSnap.data() : null;
+          const isTrueSuperAdmin = isOwnerEmail && adminData?.role === 'SUPER_ADMIN';
+          const isRegisteredAdmin = isTrueSuperAdmin || (adminSnap.exists() && adminData?.role === 'ADMIN');
 
           const userDocRef = doc(db, 'users', fbUser.uid);
           const userSnap = await getDoc(userDocRef);
@@ -136,12 +157,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             profile = {
               uid: fbUser.uid,
               email: fbUser.email || '',
-              displayName: isSuperAdmin
+              displayName: isTrueSuperAdmin
                 ? 'Super Admin (raychiko83)'
                 : fbUser.displayName || fbUser.email?.split('@')[0] || 'User',
-              role: isSuperAdmin ? 'ADMIN' : 'CS',
+              role: isTrueSuperAdmin ? 'SUPER_ADMIN' : isRegisteredAdmin ? 'ADMIN' : 'CS',
               status: 'active',
-              permissions: isSuperAdmin ? ADMIN_PERMISSIONS : DEFAULT_CS_PERMISSIONS,
+              permissions: isTrueSuperAdmin || isRegisteredAdmin ? ADMIN_PERMISSIONS : DEFAULT_CS_PERMISSIONS,
               createdAt: new Date().toISOString(),
               updatedAt: new Date().toISOString(),
             };
@@ -150,11 +171,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             const data = userSnap.data() as UserProfile;
             profile = {
               ...data,
-              role: isSuperAdmin ? 'ADMIN' : (data.role || 'CS'),
-              permissions: isSuperAdmin ? ADMIN_PERMISSIONS : (data.permissions || DEFAULT_CS_PERMISSIONS),
+              uid: fbUser.uid,
+              role: isTrueSuperAdmin ? 'SUPER_ADMIN' : isRegisteredAdmin ? 'ADMIN' : (data.role || 'CS'),
+              permissions:
+                isTrueSuperAdmin || isRegisteredAdmin
+                  ? ADMIN_PERMISSIONS
+                  : data.permissions || DEFAULT_CS_PERMISSIONS,
             };
+            if (isTrueSuperAdmin && data.role !== 'SUPER_ADMIN') {
+              await setDoc(userDocRef, { role: 'SUPER_ADMIN', updatedAt: new Date().toISOString() }, { merge: true });
+            }
           }
 
+          setVerifiedSuperAdmin(isTrueSuperAdmin);
           setCurrentUser(fbUser);
           setUserProfile(profile);
           sessionStorage.removeItem('bali_ease_cs_uid');
@@ -164,6 +193,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           console.error('Error fetching user profile from Firebase Auth:', error);
         }
       }
+
+      setVerifiedSuperAdmin(false);
 
       // 2. If no Firebase Auth user, check for active CS session in sessionStorage
       const csUid = sessionStorage.getItem('bali_ease_cs_uid');
@@ -176,6 +207,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               const profile: UserProfile = {
                 ...csData,
                 uid: csSnap.id,
+                role: 'CS',
                 permissions: csData.permissions || DEFAULT_CS_PERMISSIONS,
               };
               setUserProfile(profile);
@@ -183,7 +215,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               setLoading(false);
               return;
             } else {
-              // Account disabled or deleted
               sessionStorage.removeItem('bali_ease_cs_uid');
             }
           } else {
@@ -203,23 +234,36 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => unsubscribe();
   }, []);
 
+  const isSuperAdmin =
+    verifiedSuperAdmin &&
+    previewRole !== 'CS' &&
+    Boolean(auth.currentUser?.email && auth.currentUser.email.trim().toLowerCase() === SUPER_ADMIN_EMAIL);
+
+  const isAdmin =
+    previewRole === 'CS'
+      ? false
+      : isSuperAdmin || userProfile?.role === 'ADMIN' || userProfile?.role === 'SUPER_ADMIN';
+
+  const isCS = previewRole === 'CS' || (!isAdmin && userProfile?.role === 'CS');
+
   // Check granular permission
   const hasPermission = (key: keyof CSPermissions): boolean => {
     if (!userProfile) return false;
-    // Super Admin has unrestricted access to everything
-    if (userProfile.role === 'ADMIN' || userProfile.email === 'raychiko83@gmail.com') return true;
+    if (previewRole === 'CS') {
+      return DEFAULT_CS_PERMISSIONS[key] ?? false;
+    }
+    if (isSuperAdmin || userProfile.role === 'SUPER_ADMIN' || userProfile.role === 'ADMIN') return true;
     if (userProfile.status !== 'active') return false;
     return userProfile.permissions?.[key] ?? false;
   };
 
-  // Login for ADMIN using Email and Password via Firebase Authentication
+  // Login for ADMIN / SUPER_ADMIN using Email and Password via Firebase Authentication
   const loginWithAdminEmail = async (email: string, password: string, rememberMe = true) => {
     const cleanEmail = email.trim().toLowerCase();
     if (!cleanEmail) throw new Error('Email Admin wajib diisi.');
     if (!password) throw new Error('Password wajib diisi.');
 
-    // Only authorized Admin emails allowed
-    const isOwner = cleanEmail === 'raychiko83@gmail.com';
+    const isOwner = cleanEmail === SUPER_ADMIN_EMAIL;
     if (!isOwner) {
       const q = query(collection(db, 'admins'), where('email', '==', cleanEmail));
       const snap = await getDocs(q);
@@ -229,7 +273,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     try {
-      // Set persistence according to Remember Me selection
       try {
         await setPersistence(auth, rememberMe ? browserLocalPersistence : browserSessionPersistence);
       } catch (pErr) {
@@ -240,8 +283,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       try {
         userCred = await signInWithEmailAndPassword(auth, cleanEmail, password);
       } catch (authErr: any) {
-        // If owner raychiko83@gmail.com is logging in for the first time and user doesn't exist in Firebase Auth yet,
-        // create their Firebase Auth credential with their chosen password:
         if (
           (authErr.code === 'auth/user-not-found' || authErr.code === 'auth/invalid-credential') &&
           isOwner
@@ -268,7 +309,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       const fbUser = userCred.user;
 
-      // Ensure Super Admin authorization marker in Firestore (/admins/{uid})
+      // Ensure Super Admin or Admin authorization marker in Firestore (/admins/{uid})
       const adminDocRef = doc(db, 'admins', fbUser.uid);
       await setDoc(
         adminDocRef,
@@ -286,7 +327,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         uid: fbUser.uid,
         email: cleanEmail,
         displayName: isOwner ? 'Super Admin (raychiko83)' : (fbUser.displayName || cleanEmail.split('@')[0]),
-        role: 'ADMIN',
+        role: isOwner ? 'SUPER_ADMIN' : 'ADMIN',
         status: 'active',
         permissions: ADMIN_PERMISSIONS,
         lastLogin: new Date().toISOString(),
@@ -295,10 +336,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       await setDoc(userDocRef, profile, { merge: true });
 
       sessionStorage.removeItem('bali_ease_cs_uid');
+      setPreviewRole(null);
+      setVerifiedSuperAdmin(isOwner);
       setCurrentUser(fbUser);
       setUserProfile(profile);
 
-      await recordAudit('LOGIN', profile.displayName, 'Super Admin logged in via Firebase Auth');
+      await recordAudit(
+        'LOGIN',
+        profile.displayName,
+        isOwner ? 'Super Admin logged in via Firebase Auth' : 'Admin logged in via Firebase Auth'
+      );
     } catch (err: any) {
       console.error('Admin login error:', err);
       throw new Error(err.message || 'Login Admin gagal. Silakan periksa kredensial Anda.');
@@ -315,7 +362,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       throw new Error('Password wajib diisi.');
     }
 
-    // Query users collection for matching userId
     const usersCol = collection(db, 'users');
     const q = query(usersCol, where('userId', '==', cleanUserId));
     const snap = await getDocs(q);
@@ -339,7 +385,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       throw new Error('Akun Anda sedang dinonaktifkan. Silakan hubungi Administrator.');
     }
 
-    // Verify salted password hash
     if (!activeCsUser.passwordHash || !activeCsUser.salt) {
       throw new Error('Kredensial akun belum lengkap. Hubungi Administrator.');
     }
@@ -349,26 +394,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       throw new Error('Password yang dimasukkan salah.');
     }
 
-    // Record last login
     const now = new Date().toISOString();
     await updateDoc(doc(db, 'users', activeCsUser.uid), { lastLogin: now });
 
     const finalProfile: UserProfile = {
       ...activeCsUser,
+      role: 'CS',
       lastLogin: now,
       permissions: activeCsUser.permissions || DEFAULT_CS_PERMISSIONS,
     };
 
-    // Store only CS UID in sessionStorage (never plain text password!)
     sessionStorage.setItem('bali_ease_cs_uid', activeCsUser.uid);
 
-    // If an old Firebase Auth was logged in, sign it out cleanly
     if (auth.currentUser) {
       try {
         await signOut(auth);
       } catch {}
     }
 
+    setVerifiedSuperAdmin(false);
+    setPreviewRole(null);
     setUserProfile(finalProfile);
     setCurrentUser({ uid: activeCsUser.uid, email: '' } as unknown as User);
 
@@ -396,30 +441,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch (error) {
       console.error('Logout error:', error);
     } finally {
+      setVerifiedSuperAdmin(false);
+      setPreviewRole(null);
       setUserProfile(null);
       setCurrentUser(null);
     }
   };
 
-  // Switch role between ADMIN and CS (for testing when Admin)
+  // Client-side UI preview toggle ONLY for verified Super Admin (never mutates Firestore roles)
   const setUserRole = async (newRole: UserRole) => {
-    if (!userProfile) return;
-    try {
-      const updatedProfile: UserProfile = {
-        ...userProfile,
-        role: newRole,
-        permissions: newRole === 'ADMIN' ? ADMIN_PERMISSIONS : (userProfile.permissions || DEFAULT_CS_PERMISSIONS),
-      };
-      setUserProfile(updatedProfile);
-
-      if (currentUser?.uid) {
-        const userRef = doc(db, 'users', currentUser.uid);
-        await setDoc(userRef, { role: newRole, updatedAt: new Date().toISOString() }, { merge: true });
-      }
-
-      await recordAudit('USER_ROLE_CHANGE', userProfile.displayName, `Role switched to ${newRole}`);
-    } catch (error) {
-      console.warn('Could not sync user role to firestore:', error);
+    if (!verifiedSuperAdmin) {
+      throw new Error('Hanya Super Admin yang dapat mengganti mode pratinjau role.');
+    }
+    if (newRole === 'CS') {
+      setPreviewRole('CS');
+    } else {
+      setPreviewRole(null);
     }
   };
 
@@ -434,7 +471,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const cleanUserId = data.userId.trim().toUpperCase();
 
-      // Check for duplicate userId
       const q = query(collection(db, 'users'), where('userId', '==', cleanUserId));
       const snap = await getDocs(q);
       if (!snap.empty) {
@@ -522,17 +558,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const isAdmin = userProfile?.role === 'ADMIN' || userProfile?.email === 'raychiko83@gmail.com';
-  const isCS = userProfile?.role === 'CS';
-
   return (
     <AuthContext.Provider
       value={{
         currentUser,
         userProfile,
         loading,
+        isSuperAdmin,
         isAdmin,
         isCS,
+        previewRole,
         hasPermission,
         loginWithAdminEmail,
         loginWithCSUserId,

@@ -259,6 +259,7 @@ export const UserManagementView: React.FC = () => {
     if (
       deletingUser.uid === currentUser?.uid ||
       deletingUser.role === 'ADMIN' ||
+      deletingUser.role === 'SUPER_ADMIN' ||
       deletingUser.email === 'raychiko83@gmail.com'
     ) {
       alert('Akun Administrator tidak dapat dihapus.');
@@ -737,7 +738,7 @@ export const UserManagementView: React.FC = () => {
             ) : (
               users.map((u, index) => {
                 const isMe = u.uid === currentUser?.uid;
-                const isAdminRole = u.role === 'ADMIN';
+                const isAdminRole = u.role === 'ADMIN' || u.role === 'SUPER_ADMIN';
                 const isActive = u.status === 'active';
 
                 return (

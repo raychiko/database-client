@@ -1,9 +1,9 @@
-import React, { useState, useEffect } from 'react';
-import { X, PhoneCall, Save, Calendar, User, Clock } from 'lucide-react';
-import { VisaClient } from '../../types';
+import React, { useState, useEffect, useMemo } from 'react';
+import { X, PhoneCall, Save, Calendar, MessageSquare, CheckCircle2, AlertCircle } from 'lucide-react';
+import { VisaClient, FOLLOW_UP_STATUSES, COMMUNICATION_METHODS } from '../../types';
 import { useData } from '../../context/DataContext';
 import { useAuth } from '../../context/AuthContext';
-import { getTodayWITAString } from '../../utils/dateUtils';
+import { getTodayWITAString, formatDateDisplay } from '../../utils/dateUtils';
 
 interface AddFollowUpModalProps {
   isOpen: boolean;
@@ -19,39 +19,57 @@ export const AddFollowUpModal: React.FC<AddFollowUpModalProps> = ({
   const { clients, addFollowUp, getMasterOptions } = useData();
   const { userProfile, currentUser } = useAuth();
 
-  const followUpStatusOptions = getMasterOptions('statusFollowUp');
+  const statusOptions = useMemo(() => {
+    const master = getMasterOptions('statusFollowUp');
+    const merged: string[] = [...FOLLOW_UP_STATUSES];
+    master.forEach((opt) => {
+      if (!merged.includes(opt)) merged.push(opt);
+    });
+    return merged;
+  }, [getMasterOptions]);
 
   const [selectedClientId, setSelectedClientId] = useState<string>('');
   const [followUpDate, setFollowUpDate] = useState<string>(getTodayWITAString());
   const [csName, setCsName] = useState<string>('');
-  const [status, setStatus] = useState<string>('');
+  const [communicationMethod, setCommunicationMethod] = useState<string>('WhatsApp');
+  const [status, setStatus] = useState<string>('Contacted');
+  const [clientResponse, setClientResponse] = useState<string>('');
   const [remark, setRemark] = useState<string>('');
   const [nextFollowUpDate, setNextFollowUpDate] = useState<string>('');
+  const [newStayPermitDate, setNewStayPermitDate] = useState<string>('');
+  const [closingReason, setClosingReason] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(false);
 
   useEffect(() => {
+    if (!isOpen) return;
     if (defaultClient) {
       setSelectedClientId(defaultClient.id);
-      setStatus(defaultClient.statusFollowUp || followUpStatusOptions[0] || 'Sudah Follow-up');
-    } else if (clients.length > 0 && !selectedClientId) {
+      const currentStatus = defaultClient.statusFollowUp;
+      if (currentStatus && statusOptions.includes(currentStatus)) {
+        setStatus(currentStatus === 'Pending Contact' ? 'Contacted' : currentStatus);
+      } else {
+        setStatus('Contacted');
+      }
+      setNewStayPermitDate(defaultClient.staypermit || '');
+    } else if (clients.length > 0) {
       setSelectedClientId(clients[0].id);
-      setStatus(followUpStatusOptions[0] || 'Sudah Follow-up');
+      setStatus('Contacted');
+      setNewStayPermitDate(clients[0].staypermit || '');
     }
-  }, [defaultClient, clients, isOpen]);
-
-  useEffect(() => {
     setCsName(userProfile?.displayName || currentUser?.email || 'CS Agent');
     setFollowUpDate(getTodayWITAString());
+    setCommunicationMethod('WhatsApp');
+    setClientResponse('');
     setRemark('');
     setNextFollowUpDate('');
-    if (!status && followUpStatusOptions.length > 0) {
-      setStatus(followUpStatusOptions[0]);
-    }
-  }, [isOpen, userProfile, currentUser, followUpStatusOptions.length]);
+    setClosingReason('');
+  }, [defaultClient, clients, isOpen, userProfile, currentUser]);
 
   if (!isOpen) return null;
 
   const currentClient = clients.find((c) => c.id === selectedClientId) || defaultClient;
+  const isCompletedStatus = status === 'Completed';
+  const isClosedStatus = status === 'Not Interested' || status === 'Closed';
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -60,7 +78,15 @@ export const AddFollowUpModal: React.FC<AddFollowUpModalProps> = ({
       return;
     }
     if (!remark.trim()) {
-      alert('Remark (catatan follow-up) wajib diisi.');
+      alert('Catatan / Remark hasil follow-up wajib diisi.');
+      return;
+    }
+    if (isCompletedStatus && !newStayPermitDate) {
+      alert('Tanggal Expired Stay Permit Baru wajib diisi saat status "Completed" (Renewal Selesai).');
+      return;
+    }
+    if (isClosedStatus && !closingReason.trim()) {
+      alert('Alasan penutupan wajib diisi saat status "Not Interested" atau "Closed".');
       return;
     }
 
@@ -70,8 +96,13 @@ export const AddFollowUpModal: React.FC<AddFollowUpModalProps> = ({
         clientId: selectedClientId,
         followUpDate,
         status,
+        communicationMethod,
+        clientResponse: clientResponse.trim(),
+        csName: csName.trim(),
         remark: remark.trim(),
-        nextFollowUpDate: nextFollowUpDate || undefined,
+        nextFollowUpDate: !isCompletedStatus && !isClosedStatus ? nextFollowUpDate || undefined : undefined,
+        newStayPermitDate: isCompletedStatus ? newStayPermitDate : undefined,
+        closingReason: isClosedStatus ? closingReason.trim() : undefined,
       });
       onClose();
     } catch (err: any) {
@@ -84,7 +115,7 @@ export const AddFollowUpModal: React.FC<AddFollowUpModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 overflow-y-auto">
-      <div className="bg-[#FFFFFF] rounded-xl shadow-2xl border border-[#D6C3A2] w-full max-w-lg overflow-hidden flex flex-col">
+      <div className="bg-[#FFFFFF] rounded-xl shadow-2xl border border-[#D6C3A2] w-full max-w-xl overflow-hidden flex flex-col max-h-[92vh]">
         {/* Header */}
         <div className="bg-[#133D3D] text-[#FFFFFF] px-6 py-4 flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -92,8 +123,8 @@ export const AddFollowUpModal: React.FC<AddFollowUpModalProps> = ({
               <PhoneCall className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="font-semibold text-base text-[#FDF7EB]">Tambah Catatan Follow-up</h3>
-              <p className="text-xs text-[#D6C3A2]">Catatan interaksi client dan jadwal follow-up berikutnya</p>
+              <h3 className="font-semibold text-base text-[#FDF7EB]">Update &amp; Catat Follow-up Client</h3>
+              <p className="text-xs text-[#D6C3A2]">Riwayat komunikasi disimpan permanen tanpa menimpa catatan lama</p>
             </div>
           </div>
           <button
@@ -105,23 +136,33 @@ export const AddFollowUpModal: React.FC<AddFollowUpModalProps> = ({
         </div>
 
         {/* Form */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-4 text-xs">
+        <form onSubmit={handleSubmit} className="p-6 space-y-4 text-xs overflow-y-auto">
           {/* Target Client */}
           <div>
             <label className="block text-xs font-semibold text-[#133D3D] mb-1">
               Client Terkait *
             </label>
             {defaultClient ? (
-              <div className="p-2.5 bg-[#FDF7EB] border border-[#D6C3A2] rounded-lg font-medium text-[#133D3D] flex items-center justify-between">
-                <span>{defaultClient.namaClient}</span>
-                <span className="font-mono text-[11px] text-gray-600 bg-white px-2 py-0.5 rounded-sm border border-[#D6C3A2]">
+              <div className="p-2.5 bg-[#FDF7EB] border border-[#D6C3A2] rounded-lg font-medium text-[#133D3D] flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span className="font-bold">{defaultClient.namaClient}</span>
+                  <span className="text-[11px] text-gray-500 block">
+                    Expired saat ini: {formatDateDisplay(defaultClient.staypermit)}
+                  </span>
+                </div>
+                <span className="font-mono text-[11px] text-gray-700 bg-white px-2 py-0.5 rounded-sm border border-[#D6C3A2]">
                   {defaultClient.noPassport} ({defaultClient.service})
                 </span>
               </div>
             ) : (
               <select
                 value={selectedClientId}
-                onChange={(e) => setSelectedClientId(e.target.value)}
+                onChange={(e) => {
+                  const nextId = e.target.value;
+                  setSelectedClientId(nextId);
+                  const found = clients.find((c) => c.id === nextId);
+                  if (found) setNewStayPermitDate(found.staypermit || '');
+                }}
                 className="w-full text-xs border border-[#D6C3A2] rounded-lg p-2.5 bg-white text-gray-800 focus:outline-none focus:ring-1 focus:ring-[#133D3D]"
               >
                 {clients.map((c) => (
@@ -133,7 +174,7 @@ export const AddFollowUpModal: React.FC<AddFollowUpModalProps> = ({
             )}
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             {/* Tanggal Follow-up */}
             <div>
               <label className="block text-xs font-semibold text-[#133D3D] mb-1">
@@ -148,10 +189,27 @@ export const AddFollowUpModal: React.FC<AddFollowUpModalProps> = ({
               />
             </div>
 
+            {/* Metode Komunikasi */}
+            <div>
+              <label className="block text-xs font-semibold text-[#133D3D] mb-1">
+                Metode Komunikasi *
+              </label>
+              <select
+                required
+                value={communicationMethod}
+                onChange={(e) => setCommunicationMethod(e.target.value)}
+                className="w-full text-xs border border-[#D6C3A2] rounded-lg p-2.5 bg-white text-gray-800 focus:outline-none focus:ring-1 focus:ring-[#133D3D]"
+              >
+                {COMMUNICATION_METHODS.map((m) => (
+                  <option key={m} value={m}>{m}</option>
+                ))}
+              </select>
+            </div>
+
             {/* Nama CS */}
             <div>
               <label className="block text-xs font-semibold text-[#133D3D] mb-1">
-                Nama CS *
+                CS Bertanggung Jawab *
               </label>
               <input
                 type="text"
@@ -163,7 +221,7 @@ export const AddFollowUpModal: React.FC<AddFollowUpModalProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {/* Status Follow-up */}
             <div>
               <label className="block text-xs font-semibold text-[#133D3D] mb-1">
@@ -175,24 +233,94 @@ export const AddFollowUpModal: React.FC<AddFollowUpModalProps> = ({
                 onChange={(e) => setStatus(e.target.value)}
                 className="w-full text-xs border border-[#D6C3A2] rounded-lg p-2.5 bg-white text-gray-800 font-semibold focus:outline-none focus:ring-1 focus:ring-[#133D3D]"
               >
-                {followUpStatusOptions.map((opt) => (
+                {statusOptions.map((opt) => (
                   <option key={opt} value={opt}>{opt}</option>
                 ))}
               </select>
             </div>
 
-            {/* Next Follow-up Date (optional) */}
+            {/* Next Follow-up Date (only when ongoing) */}
             <div>
               <label className="block text-xs font-semibold text-[#133D3D] mb-1">
-                Next Follow-up (Opsional)
+                Jadwal Follow-up Berikutnya
               </label>
               <input
                 type="date"
-                value={nextFollowUpDate}
+                disabled={isCompletedStatus || isClosedStatus}
+                value={isCompletedStatus || isClosedStatus ? '' : nextFollowUpDate}
                 onChange={(e) => setNextFollowUpDate(e.target.value)}
-                className="w-full text-xs border border-[#D6C3A2] rounded-lg p-2.5 bg-white text-gray-800 focus:outline-none focus:ring-1 focus:ring-[#133D3D]"
+                className={`w-full text-xs border border-[#D6C3A2] rounded-lg p-2.5 focus:outline-none focus:ring-1 focus:ring-[#133D3D] ${
+                  isCompletedStatus || isClosedStatus ? 'bg-gray-100 text-gray-400 cursor-not-allowed' : 'bg-white text-gray-800'
+                }`}
               />
             </div>
+          </div>
+
+          {/* Conditional: Renewal Completed New Stay Permit Expiry */}
+          {isCompletedStatus && (
+            <div className="p-3.5 bg-emerald-50 border border-emerald-300 rounded-xl space-y-2">
+              <div className="flex items-center gap-2 font-bold text-emerald-900">
+                <CheckCircle2 className="w-4 h-4 text-emerald-700" />
+                <span>Renewal Selesai — Perbarui Tanggal Expired Stay Permit</span>
+              </div>
+              <p className="text-[11px] text-emerald-800">
+                Data Stay Permit di Visa Database akan diperbarui ke tanggal baru. Siklus follow-up saat ini ditandai
+                selesai dan siklus reminder baru akan dihitung otomatis berdasarkan tanggal baru tersebut.
+              </p>
+              <div>
+                <label className="block text-[11px] font-bold text-emerald-900 mb-1">
+                  Tanggal Expired Stay Permit Baru * (Saat ini: {formatDateDisplay(currentClient?.staypermit)})
+                </label>
+                <input
+                  type="date"
+                  required
+                  value={newStayPermitDate}
+                  onChange={(e) => setNewStayPermitDate(e.target.value)}
+                  className="w-full text-xs border border-emerald-400 rounded-lg p-2 bg-white text-gray-900 font-semibold focus:outline-none focus:ring-1 focus:ring-emerald-700"
+                />
+              </div>
+            </div>
+          )}
+
+          {/* Conditional: Closed / Not Interested Closing Reason */}
+          {isClosedStatus && (
+            <div className="p-3.5 bg-rose-50 border border-rose-300 rounded-xl space-y-2">
+              <div className="flex items-center gap-2 font-bold text-rose-900">
+                <AlertCircle className="w-4 h-4 text-rose-700" />
+                <span>Penutupan Siklus Follow-up ({status})</span>
+              </div>
+              <p className="text-[11px] text-rose-800">
+                Siklus akan ditandai sebagai Closed dan client tidak akan kembali otomatis ke Stay Permit Reminder
+                kecuali Stay Permit diperbarui.
+              </p>
+              <div>
+                <label className="block text-[11px] font-bold text-rose-900 mb-1">
+                  Alasan Penutupan (Closing Reason) *
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Contoh: Client sudah meninggalkan Indonesia / tidak memperpanjang visa"
+                  value={closingReason}
+                  onChange={(e) => setClosingReason(e.target.value)}
+                  className="w-full text-xs border border-rose-300 rounded-lg p-2 bg-white text-gray-900 focus:outline-none focus:ring-1 focus:ring-rose-600"
+                />
+              </div>
+            </div>
+          )}
+
+          {/* Respons Client */}
+          <div>
+            <label className="block text-xs font-semibold text-[#133D3D] mb-1">
+              Respons Client
+            </label>
+            <input
+              type="text"
+              placeholder="Contoh: Client tertarik perpanjang 1 tahun / minta quotation harga..."
+              value={clientResponse}
+              onChange={(e) => setClientResponse(e.target.value)}
+              className="w-full text-xs border border-[#D6C3A2] rounded-lg p-2.5 bg-white text-gray-800 focus:outline-none focus:ring-1 focus:ring-[#133D3D]"
+            />
           </div>
 
           {/* Remark */}
@@ -203,7 +331,7 @@ export const AddFollowUpModal: React.FC<AddFollowUpModalProps> = ({
             <textarea
               rows={3}
               required
-              placeholder="Contoh: Client sudah dihubungi via WA, konfirmasi perpanjangan ITAS minggu depan..."
+              placeholder="Contoh: Sudah kirim pengingat via WhatsApp, client konfirmasi akan kirim paspor minggu depan..."
               value={remark}
               onChange={(e) => setRemark(e.target.value)}
               className="w-full text-xs border border-[#D6C3A2] rounded-lg p-2.5 bg-white text-gray-800 focus:outline-none focus:ring-1 focus:ring-[#133D3D]"

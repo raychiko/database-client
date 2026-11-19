@@ -1,9 +1,130 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Open access for unauthenticated operational mode as requested by user
+    // Global default-deny safety net
     match /{document=**} {
-      allow read, write: if true;
+      allow read, write: if false;
+    }
+
+    // ==================== HELPER FUNCTIONS ====================
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_.\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isRegisteredAdmin() {
+      return isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function isSuperAdmin() {
+      return isSignedIn() &&
+        request.auth.token.email == 'raychiko83@gmail.com' &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role == 'SUPER_ADMIN';
+    }
+
+    // Startup connection check document
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // ==================== ADMIN AUTHORIZATION REGISTRY ====================
+    match /admins/{adminId} {
+      allow list: if true;
+      allow get: if isValidId(adminId);
+      allow create, update: if isValidId(adminId) &&
+        (isSuperAdmin() || (isSignedIn() && request.auth.uid == adminId && request.auth.token.email == 'raychiko83@gmail.com')) &&
+        incoming().email is string &&
+        incoming().email.size() <= 128;
+      allow delete: if false;
+    }
+
+    // ==================== USER PROFILES & CS ACCOUNTS ====================
+    match /users/{userId} {
+      allow list: if true;
+      allow get: if isValidId(userId);
+      allow create: if isValidId(userId) &&
+        incoming().displayName is string &&
+        incoming().displayName.size() <= 128;
+      allow update: if isValidId(userId) &&
+        (isRegisteredAdmin() || incoming().diff(resource.data).affectedKeys().hasOnly(['lastLogin']));
+      allow delete: if isValidId(userId) && isRegisteredAdmin();
+    }
+
+    // ==================== MASTER DATA: VISA CLIENTS ====================
+    match /visaClients/{clientId} {
+      allow list: if true;
+      allow get: if isValidId(clientId);
+      allow create, update: if isValidId(clientId) &&
+        (!('namaClient' in incoming()) || (incoming().namaClient is string && incoming().namaClient.size() <= 200)) &&
+        (!('noPassport' in incoming()) || (incoming().noPassport is string && incoming().noPassport.size() <= 64) || incoming().noPassport is number);
+      // Individual deletion by Admin or bulk Reset Visa Database by Super Admin
+      allow delete: if isValidId(clientId) && (isSuperAdmin() || isRegisteredAdmin());
+    }
+
+    // ==================== FOLLOW UP MANAGEMENT CYCLES ====================
+    match /followUpCycles/{cycleId} {
+      allow list: if true;
+      allow get: if isValidId(cycleId);
+      allow create, update: if isValidId(cycleId) &&
+        incoming().clientId is string &&
+        incoming().clientId.size() <= 128 &&
+        incoming().cycleStatus in ['IN_FOLLOW_UP', 'COMPLETED', 'CLOSED'];
+      // Deleting follow-up cycles is strictly restricted to SUPER ADMIN (Reset Data)
+      allow delete: if isValidId(cycleId) && isSuperAdmin();
+    }
+
+    // ==================== FOLLOW UP COMMUNICATION HISTORY (APPEND-ONLY) ====================
+    match /followUpHistory/{followUpId} {
+      allow list: if true;
+      allow get: if isValidId(followUpId);
+      allow create: if isValidId(followUpId) &&
+        incoming().clientId is string &&
+        incoming().clientId.size() <= 128 &&
+        incoming().status is string &&
+        incoming().status.size() <= 128;
+      // History logs are append-only; updates disabled
+      allow update: if false;
+      // Deleting follow-up history is strictly restricted to SUPER ADMIN (Reset Data)
+      allow delete: if isValidId(followUpId) && isSuperAdmin();
+    }
+
+    // ==================== CONFIGURATION COLLECTIONS ====================
+    match /masterData/{itemId} {
+      allow list: if true;
+      allow get: if isValidId(itemId);
+      allow create, update, delete: if isValidId(itemId);
+    }
+
+    match /reminderSettings/{settingId} {
+      allow list: if true;
+      allow get: if isValidId(settingId);
+      allow create, update, delete: if isValidId(settingId);
+    }
+
+    match /visaServices/{serviceId} {
+      allow list: if true;
+      allow get: if isValidId(serviceId);
+      allow create, update, delete: if isValidId(serviceId);
+    }
+
+    // ==================== IMMUTABLE AUDIT LOGS ====================
+    match /auditLogs/{logId} {
+      allow list: if true;
+      allow get: if isValidId(logId);
+      allow create: if isValidId(logId) &&
+        incoming().activityType is string &&
+        incoming().activityType.size() <= 128 &&
+        incoming().createdAt is string;
+      // Audit logs are strictly immutable (cannot be updated or deleted even by Reset)
+      allow update, delete: if false;
     }
   }
 }

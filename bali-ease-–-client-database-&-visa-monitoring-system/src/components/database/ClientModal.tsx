@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { X, Save, User, Calendar, ShieldCheck, AlertCircle } from 'lucide-react';
-import { VisaClient } from '../../types';
+import { VisaClient, FOLLOW_UP_STATUSES } from '../../types';
 import { useData } from '../../context/DataContext';
 import { useAuth } from '../../context/AuthContext';
 import { getTodayWITAString, normalizeDateString } from '../../utils/dateUtils';
@@ -25,7 +25,9 @@ export const ClientModal: React.FC<ClientModalProps> = ({ isOpen, onClose, clien
   const imigrasiOptions = getMasterOptions('imigrasi');
   const serviceOptions = getMasterOptions('service');
   const statusOptions = getMasterOptions('status');
-  const followUpOptions = getMasterOptions('statusFollowUp');
+  const followUpOptions = Array.from(
+    new Set([...getMasterOptions('statusFollowUp'), ...FOLLOW_UP_STATUSES])
+  );
 
   const [formData, setFormData] = useState({
     date: getTodayWITAString(),

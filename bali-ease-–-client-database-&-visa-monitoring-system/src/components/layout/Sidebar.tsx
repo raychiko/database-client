@@ -25,12 +25,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
   isOpen,
   onToggle,
 }) => {
-  const { userProfile, isAdmin, hasPermission } = useAuth();
-  const { activeReminders, clients } = useData();
+  const { userProfile, isAdmin, isSuperAdmin, hasPermission } = useAuth();
+  const { activeReminders, clients, followUpCycles } = useData();
 
   const reminderCount = activeReminders.length;
+  const activeCycleIds = new Set(
+    followUpCycles.filter((cy) => cy.cycleStatus === 'IN_FOLLOW_UP').map((cy) => cy.clientId)
+  );
   const pendingFollowUpCount = clients.filter(
-    (c) => !c.statusFollowUp || c.statusFollowUp === 'Belum Follow-up'
+    (c) =>
+      c.cycleStatus === 'IN_FOLLOW_UP' ||
+      activeCycleIds.has(c.id) ||
+      c.statusFollowUp === 'Pending Contact' ||
+      c.statusFollowUp === 'Waiting for Response' ||
+      c.statusFollowUp === 'Menunggu Balasan'
   ).length;
 
   const navItems = [
@@ -200,14 +208,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <span className="text-[10px] text-gray-300">Role Anda:</span>
             <span
               className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider ${
-                isAdmin ? 'bg-[#D6C3A2] text-[#133D3D]' : 'bg-amber-400 text-[#133D3D]'
+                isSuperAdmin
+                  ? 'bg-emerald-300 text-[#133D3D]'
+                  : isAdmin
+                  ? 'bg-[#D6C3A2] text-[#133D3D]'
+                  : 'bg-amber-400 text-[#133D3D]'
               }`}
             >
-              {userProfile?.role || (isAdmin ? 'ADMIN' : 'CS')}
+              {isSuperAdmin ? 'SUPER ADMIN' : userProfile?.role || (isAdmin ? 'ADMIN' : 'CS')}
             </span>
           </div>
           <p className="text-[9px] text-gray-400 mt-1.5 leading-snug line-clamp-2">
-            {isAdmin
+            {isSuperAdmin
+              ? 'Otoritas penuh Super Admin (Database, User, Audit, & Reset Data Terpisah).'
+              : isAdmin
               ? 'Hak akses penuh admin (CRUD database, import/export, master data, reminder, audit).'
               : 'Hak akses CS (Input database, follow-up, pantau reminder).'}
           </p>

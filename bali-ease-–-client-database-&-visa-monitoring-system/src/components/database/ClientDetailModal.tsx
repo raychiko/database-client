@@ -98,7 +98,7 @@ export const ClientDetailModal: React.FC<ClientDetailModalProps> = ({
                   <AlertCircle className="w-5 h-5 shrink-0" />
                   <div>
                     <span className="font-semibold block">
-                      Peringatan Stay Permit ({reminderInfo.remainingDays} hari tersisa)
+                      Peringatan Stay Permit ({reminderInfo.remainingDays} hari tersisa — Stage {reminderInfo.stage})
                     </span>
                     <span className="text-[11px] opacity-90">
                       Masa berlaku Stay Permit berakhir pada {formatDateDisplay(client.staypermit)} (Threshold:{' '}
@@ -108,15 +108,33 @@ export const ClientDetailModal: React.FC<ClientDetailModalProps> = ({
                 </div>
                 <span
                   className={`px-2.5 py-1 text-[10px] font-bold uppercase rounded-full tracking-wider ${
-                    reminderInfo.urgency === 'urgent'
+                    reminderInfo.priority === 'Critical'
                       ? 'bg-rose-600 text-white'
-                      : reminderInfo.urgency === 'warning'
+                      : reminderInfo.priority === 'High'
                       ? 'bg-amber-600 text-white'
+                      : reminderInfo.priority === 'Medium'
+                      ? 'bg-blue-600 text-white'
                       : 'bg-emerald-700 text-white'
                   }`}
                 >
-                  {reminderInfo.urgency}
+                  {reminderInfo.stage} • {reminderInfo.priority}
                 </span>
+              </div>
+            )}
+
+            {!reminderInfo && client.dismissedForExpiry && (
+              <div className="p-3.5 rounded-lg border border-amber-200 bg-amber-50/70 text-amber-950 flex items-start gap-2.5">
+                <AlertCircle className="w-5 h-5 shrink-0 text-amber-700 mt-0.5" />
+                <div className="space-y-0.5">
+                  <span className="font-semibold block">
+                    Stay Permit Reminder Di-dismiss (Expiry: {formatDateDisplay(client.dismissedForExpiry)})
+                  </span>
+                  <span className="text-[11px] block text-amber-900">
+                    Alasan: {client.dismissedReason || '-'}
+                    {client.dismissedBy ? ` • Oleh: ${client.dismissedBy}` : ''}
+                    {client.dismissedAt ? ` (${formatDateTimeDisplay(client.dismissedAt)})` : ''}
+                  </span>
+                </div>
               </div>
             )}
 
@@ -189,10 +207,17 @@ export const ClientDetailModal: React.FC<ClientDetailModalProps> = ({
                     <span className="text-[10px] text-gray-500 uppercase block">Sponsor / Penjamin</span>
                     <span className="text-gray-800">{client.sponsor || '-'}</span>
                   </div>
-                  <div className="col-span-2 pt-1">
+                  <div className="pt-1">
                     <span className="text-[10px] text-gray-500 uppercase block">Status Follow-up</span>
                     <span className="inline-block px-2 py-0.5 rounded-sm text-[11px] font-semibold bg-amber-100 text-amber-900">
                       {client.statusFollowUp || 'Belum Follow-up'}
+                    </span>
+                  </div>
+                  <div className="pt-1">
+                    <span className="text-[10px] text-gray-500 uppercase block">Siklus / PIC CS</span>
+                    <span className="text-gray-800 font-medium">
+                      {client.cycleStatus || 'NOT_FOLLOWED_UP'}
+                      {client.assignedCsName ? ` • ${client.assignedCsName}` : ''}
                     </span>
                   </div>
                 </div>
@@ -235,25 +260,38 @@ export const ClientDetailModal: React.FC<ClientDetailModalProps> = ({
                       <tr>
                         <th className="px-3 py-2 font-medium">Tanggal</th>
                         <th className="px-3 py-2 font-medium">CS</th>
+                        <th className="px-3 py-2 font-medium">Metode</th>
                         <th className="px-3 py-2 font-medium">Status</th>
-                        <th className="px-3 py-2 font-medium">Remark</th>
+                        <th className="px-3 py-2 font-medium">Respon & Remark</th>
                         <th className="px-3 py-2 font-medium">Next Follow-up</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-100">
                       {clientFollowUps.map((rec) => (
                         <tr key={rec.id} className="hover:bg-gray-50">
-                          <td className="px-3 py-2.5 font-medium text-gray-900">
+                          <td className="px-3 py-2.5 font-medium text-gray-900 whitespace-nowrap">
                             {formatDateDisplay(rec.followUpDate)}
                           </td>
-                          <td className="px-3 py-2.5 font-medium text-gray-800">{rec.userName}</td>
-                          <td className="px-3 py-2.5">
+                          <td className="px-3 py-2.5 font-medium text-gray-800 whitespace-nowrap">
+                            {rec.userName}
+                          </td>
+                          <td className="px-3 py-2.5 text-gray-700 whitespace-nowrap">
+                            {rec.communicationMethod || 'WhatsApp'}
+                          </td>
+                          <td className="px-3 py-2.5 whitespace-nowrap">
                             <span className="px-2 py-0.5 rounded-sm text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
                               {rec.status}
                             </span>
                           </td>
-                          <td className="px-3 py-2.5 text-gray-700">{rec.remark}</td>
-                          <td className="px-3 py-2.5 text-gray-600 font-medium">
+                          <td className="px-3 py-2.5 text-gray-700">
+                            {rec.clientResponse && (
+                              <div className="text-[11px] font-medium text-[#133D3D]">
+                                Respon: {rec.clientResponse}
+                              </div>
+                            )}
+                            <div>{rec.remark}</div>
+                          </td>
+                          <td className="px-3 py-2.5 text-gray-600 font-medium whitespace-nowrap">
                             {rec.nextFollowUpDate ? formatDateDisplay(rec.nextFollowUpDate) : '-'}
                           </td>
                         </tr>

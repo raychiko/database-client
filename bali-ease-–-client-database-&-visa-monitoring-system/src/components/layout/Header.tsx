@@ -15,7 +15,7 @@ interface HeaderProps {
 }
 
 export const Header: React.FC<HeaderProps> = ({ isSidebarOpen, onToggleSidebar }) => {
-  const { currentUser, userProfile, isAdmin, isCS, loginWithGoogle, logout, setUserRole } = useAuth();
+  const { currentUser, userProfile, isSuperAdmin, isAdmin, isCS, previewRole, loginWithGoogle, logout, setUserRole } = useAuth();
   const [witaTime, setWitaTime] = useState<string>('');
 
   useEffect(() => {
@@ -38,6 +38,9 @@ export const Header: React.FC<HeaderProps> = ({ isSidebarOpen, onToggleSidebar }
   }, []);
 
   const todayStr = getTodayWITAString();
+  const canUsePreviewToggle =
+    (isSuperAdmin || previewRole === 'CS') &&
+    currentUser?.email?.trim().toLowerCase() === 'raychiko83@gmail.com';
 
   return (
     <header className="bg-white border-b border-[#D6C3A2] px-4 sm:px-6 py-3 flex items-center justify-between shadow-2xs sticky top-0 z-20">
@@ -77,7 +80,7 @@ export const Header: React.FC<HeaderProps> = ({ isSidebarOpen, onToggleSidebar }
         </div>
       </div>
 
-      {/* Right Controls: WITA Time, Role switch, User Info */}
+      {/* Right Controls: WITA Time, Role badge/preview, User Info */}
       <div className="flex items-center gap-3">
         {/* WITA Live Clock Badge */}
         <div className="hidden lg:flex items-center gap-2 px-3 py-1.5 bg-[#FDF7EB] border border-[#D6C3A2] rounded-lg text-xs text-[#133D3D]">
@@ -89,31 +92,43 @@ export const Header: React.FC<HeaderProps> = ({ isSidebarOpen, onToggleSidebar }
         {/* User Info & Role Switcher */}
         {currentUser ? (
           <div className="flex items-center gap-2 sm:gap-3">
-            {/* Quick Role Toggle (Admin <-> CS) for verification and testing */}
-            <div className="flex items-center bg-[#FDF7EB] p-0.5 rounded-lg border border-[#D6C3A2]">
-              <button
-                onClick={() => setUserRole('ADMIN')}
-                className={`px-2.5 py-1 text-[11px] font-bold rounded-md transition-all ${
+            {/* Super Admin Preview Toggle OR Static Role Badge */}
+            {canUsePreviewToggle ? (
+              <div className="flex items-center bg-[#FDF7EB] p-0.5 rounded-lg border border-[#D6C3A2]">
+                <button
+                  onClick={() => setUserRole('SUPER_ADMIN')}
+                  className={`px-2.5 py-1 text-[11px] font-bold rounded-md transition-all ${
+                    isAdmin
+                      ? 'bg-[#133D3D] text-[#FDF7EB] shadow-2xs'
+                      : 'text-gray-600 hover:text-gray-900'
+                  }`}
+                  title="Mode Super Admin"
+                >
+                  SUPER ADMIN
+                </button>
+                <button
+                  onClick={() => setUserRole('CS')}
+                  className={`px-2.5 py-1 text-[11px] font-bold rounded-md transition-all ${
+                    isCS
+                      ? 'bg-[#133D3D] text-[#FDF7EB] shadow-2xs'
+                      : 'text-gray-600 hover:text-gray-900'
+                  }`}
+                  title="Pratinjau tampilan CS"
+                >
+                  CS VIEW
+                </button>
+              </div>
+            ) : (
+              <span
+                className={`px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider border ${
                   isAdmin
-                    ? 'bg-[#133D3D] text-[#FDF7EB] shadow-2xs'
-                    : 'text-gray-600 hover:text-gray-900'
+                    ? 'bg-[#133D3D] text-[#FDF7EB] border-[#133D3D]'
+                    : 'bg-[#FDF7EB] text-[#133D3D] border-[#D6C3A2]'
                 }`}
-                title="Beralih ke mode Admin"
               >
-                ADMIN
-              </button>
-              <button
-                onClick={() => setUserRole('CS')}
-                className={`px-2.5 py-1 text-[11px] font-bold rounded-md transition-all ${
-                  isCS
-                    ? 'bg-[#133D3D] text-[#FDF7EB] shadow-2xs'
-                    : 'text-gray-600 hover:text-gray-900'
-                }`}
-                title="Beralih ke mode CS"
-              >
-                CS
-              </button>
-            </div>
+                {userProfile?.role || (isAdmin ? 'ADMIN' : 'CS')}
+              </span>
+            )}
 
             {/* Profile pill */}
             <div className="flex items-center gap-2 pl-1">

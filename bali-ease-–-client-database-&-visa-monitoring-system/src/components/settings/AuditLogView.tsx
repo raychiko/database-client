@@ -85,12 +85,28 @@ export const AuditLogView: React.FC = () => {
             <option value="">Semua Aktivitas</option>
             <option value="CREATE_CLIENT">CREATE_CLIENT</option>
             <option value="UPDATE_CLIENT">UPDATE_CLIENT</option>
+            <option value="BULK_EDIT_CLIENTS">BULK_EDIT_CLIENTS</option>
             <option value="DELETE_CLIENT">DELETE_CLIENT</option>
+            <option value="BULK_DELETE_CLIENTS">BULK_DELETE_CLIENTS</option>
             <option value="IMPORT_EXCEL">IMPORT_EXCEL</option>
+            <option value="EXPORT_EXCEL">EXPORT_EXCEL</option>
+            <option value="MOVE_TO_FOLLOW_UP">MOVE_TO_FOLLOW_UP</option>
+            <option value="BULK_MOVE_TO_FOLLOW_UP">BULK_MOVE_TO_FOLLOW_UP</option>
+            <option value="BULK_DISMISS_REMINDER">BULK_DISMISS_REMINDER</option>
             <option value="ADD_FOLLOW_UP">ADD_FOLLOW_UP</option>
+            <option value="BULK_UPDATE_FOLLOW_UP">BULK_UPDATE_FOLLOW_UP</option>
+            <option value="COMPLETE_RENEWAL">COMPLETE_RENEWAL</option>
+            <option value="CLOSE_FOLLOW_UP">CLOSE_FOLLOW_UP</option>
+            <option value="BULK_CLOSE_FOLLOW_UP">BULK_CLOSE_FOLLOW_UP</option>
+            <option value="RESET_DATA">RESET_DATA</option>
+            <option value="VISA_SERVICE_CHANGE">VISA_SERVICE_CHANGE</option>
             <option value="MASTER_DATA_CHANGE">MASTER_DATA_CHANGE</option>
             <option value="REMINDER_SETTINGS_CHANGE">REMINDER_SETTINGS_CHANGE</option>
+            <option value="CREATE_CS_USER">CREATE_CS_USER</option>
+            <option value="UPDATE_CS_USER">UPDATE_CS_USER</option>
             <option value="USER_ROLE_CHANGE">USER_ROLE_CHANGE</option>
+            <option value="LOGIN">LOGIN</option>
+            <option value="LOGOUT">LOGOUT</option>
           </select>
         </div>
       </div>
@@ -129,9 +145,15 @@ export const AuditLogView: React.FC = () => {
                     <td className="px-4 py-2.5">
                       <span
                         className={`px-2 py-0.5 rounded-sm text-[10px] font-bold ${
-                          log.activityType.includes('DELETE')
+                          log.activityType === 'RESET_DATA'
+                            ? 'bg-purple-100 text-purple-900 border border-purple-300'
+                            : log.activityType.includes('DELETE') ||
+                              log.activityType.includes('CLOSE_FOLLOW_UP') ||
+                              log.activityType === 'BULK_DISMISS_REMINDER'
                             ? 'bg-rose-100 text-rose-800 border border-rose-300'
-                            : log.activityType.includes('CREATE') || log.activityType.includes('IMPORT')
+                            : log.activityType.includes('CREATE') ||
+                              log.activityType.includes('IMPORT') ||
+                              log.activityType === 'COMPLETE_RENEWAL'
                             ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
                             : log.activityType.includes('FOLLOW_UP')
                             ? 'bg-blue-100 text-blue-800 border border-blue-300'

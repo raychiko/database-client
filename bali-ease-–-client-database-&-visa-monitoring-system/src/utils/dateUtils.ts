@@ -140,3 +140,41 @@ export function calculateReminderDate(expiryDateStr: string, reminderDays: numbe
   return resDate.toISOString().split('T')[0];
 }
 
+// Validate normalized YYYY-MM-DD calendar date
+export function isValidDateString(dateStr?: string): boolean {
+  if (!dateStr) return false;
+  const normalized = normalizeDateString(dateStr);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(normalized)) return false;
+  const [y, m, d] = normalized.split('-').map((n) => parseInt(n, 10));
+  const check = new Date(Date.UTC(y, m - 1, d));
+  return (
+    check.getUTCFullYear() === y &&
+    check.getUTCMonth() === m - 1 &&
+    check.getUTCDate() === d
+  );
+}
+
+// Determine Reminder Stage (H-80, H-60, H-30, H-14, H-7, Expired) and Priority
+export function getReminderStageAndPriority(remainingDays: number): {
+  stage: 'H-80' | 'H-60' | 'H-30' | 'H-14' | 'H-7' | 'Expired';
+  priority: 'Critical' | 'High' | 'Medium' | 'Low';
+  urgency: 'urgent' | 'warning' | 'normal';
+} {
+  if (remainingDays <= 0) {
+    return { stage: 'Expired', priority: 'Critical', urgency: 'urgent' };
+  }
+  if (remainingDays <= 7) {
+    return { stage: 'H-7', priority: 'Critical', urgency: 'urgent' };
+  }
+  if (remainingDays <= 14) {
+    return { stage: 'H-14', priority: 'High', urgency: 'urgent' };
+  }
+  if (remainingDays <= 30) {
+    return { stage: 'H-30', priority: 'Medium', urgency: 'warning' };
+  }
+  if (remainingDays <= 60) {
+    return { stage: 'H-60', priority: 'Low', urgency: 'normal' };
+  }
+  return { stage: 'H-80', priority: 'Low', urgency: 'normal' };
+}
+

@@ -8,7 +8,7 @@
         "uid": { "type": "string", "maxLength": 128 },
         "email": { "type": "string", "maxLength": 128 },
         "displayName": { "type": "string", "maxLength": 128 },
-        "role": { "type": "string", "enum": ["ADMIN", "CS"] },
+        "role": { "type": "string", "enum": ["SUPER_ADMIN", "ADMIN", "CS"] },
         "createdAt": { "type": "string" },
         "updatedAt": { "type": "string" }
       },
@@ -16,11 +16,13 @@
     },
     "Admin": {
       "title": "Admin",
-      "description": "Marker document for admin authorization",
+      "description": "Marker document for admin and super admin authorization",
       "type": "object",
       "properties": {
         "email": { "type": "string", "maxLength": 128 },
-        "createdAt": { "type": "string" }
+        "role": { "type": "string", "enum": ["SUPER_ADMIN", "ADMIN"] },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
       },
       "required": ["email"]
     },
@@ -46,6 +48,23 @@
         "remark": { "type": "string", "maxLength": 1000 },
         "lastFollowUpDate": { "type": "string", "maxLength": 64 },
         "nextFollowUpDate": { "type": "string", "maxLength": 64 },
+        "cycleStatus": { "type": "string", "enum": ["NOT_FOLLOWED_UP", "IN_FOLLOW_UP", "COMPLETED", "CLOSED"] },
+        "activeCycleId": { "type": "string", "maxLength": 128 },
+        "movedToFollowUpAt": { "type": "string", "maxLength": 64 },
+        "firstFollowUpDate": { "type": "string", "maxLength": 64 },
+        "assignedCsId": { "type": "string", "maxLength": 128 },
+        "assignedCsName": { "type": "string", "maxLength": 128 },
+        "lastContactedAt": { "type": "string", "maxLength": 64 },
+        "clientResponse": { "type": "string", "maxLength": 1000 },
+        "closingReason": { "type": "string", "maxLength": 1000 },
+        "reminderStage": { "type": "string", "maxLength": 32 },
+        "reminderCycleResetAt": { "type": "string", "maxLength": 64 },
+        "renewalCompletedForExpiry": { "type": "string", "maxLength": 32 },
+        "closedForExpiry": { "type": "string", "maxLength": 32 },
+        "dismissedForExpiry": { "type": "string", "maxLength": 32 },
+        "dismissedReason": { "type": "string", "maxLength": 1000 },
+        "dismissedAt": { "type": "string" },
+        "dismissedBy": { "type": "string", "maxLength": 128 },
         "createdAt": { "type": "string" },
         "createdBy": { "type": "string", "maxLength": 128 },
         "createdById": { "type": "string", "maxLength": 128 },
@@ -54,6 +73,35 @@
         "updatedById": { "type": "string", "maxLength": 128 }
       },
       "required": ["namaClient", "noPassport", "service", "status"]
+    },
+    "FollowUpCycle": {
+      "title": "FollowUpCycle",
+      "description": "Follow-up management lifecycle cycle referencing visaClients",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "clientId": { "type": "string", "maxLength": 128 },
+        "cycleStatus": { "type": "string", "enum": ["IN_FOLLOW_UP", "COMPLETED", "CLOSED"] },
+        "followUpStatus": { "type": "string", "maxLength": 128 },
+        "firstFollowUpDate": { "type": "string", "maxLength": 32 },
+        "movedToFollowUpAt": { "type": "string", "maxLength": 64 },
+        "movedById": { "type": "string", "maxLength": 128 },
+        "movedByName": { "type": "string", "maxLength": 128 },
+        "assignedCsId": { "type": "string", "maxLength": 128 },
+        "assignedCsName": { "type": "string", "maxLength": 128 },
+        "lastContactedAt": { "type": "string", "maxLength": 64 },
+        "nextFollowUpDate": { "type": "string", "maxLength": 32 },
+        "clientResponse": { "type": "string", "maxLength": 1000 },
+        "remark": { "type": "string", "maxLength": 1000 },
+        "closingReason": { "type": "string", "maxLength": 1000 },
+        "stayPermitAtCycleStart": { "type": "string", "maxLength": 32 },
+        "completedAt": { "type": "string", "maxLength": 64 },
+        "closedAt": { "type": "string", "maxLength": 64 },
+        "newStayPermitExpiry": { "type": "string", "maxLength": 32 },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["clientId", "cycleStatus", "followUpStatus", "firstFollowUpDate"]
     },
     "MasterDataItem": {
       "title": "MasterDataItem",
@@ -85,14 +133,18 @@
     },
     "FollowUpRecord": {
       "title": "FollowUpRecord",
-      "description": "Historical client follow-up log",
+      "description": "Append-only historical client follow-up communication log",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 128 },
         "clientId": { "type": "string", "maxLength": 128 },
+        "cycleId": { "type": "string", "maxLength": 128 },
         "followUpDate": { "type": "string", "maxLength": 32 },
         "userId": { "type": "string", "maxLength": 128 },
         "userName": { "type": "string", "maxLength": 128 },
+        "communicationMethod": { "type": "string", "maxLength": 64 },
+        "result": { "type": "string", "maxLength": 200 },
+        "clientResponse": { "type": "string", "maxLength": 1000 },
         "status": { "type": "string", "maxLength": 128 },
         "remark": { "type": "string", "maxLength": 1000 },
         "nextFollowUpDate": { "type": "string", "maxLength": 32 },
@@ -102,7 +154,7 @@
     },
     "AuditLog": {
       "title": "AuditLog",
-      "description": "Audit record of operations",
+      "description": "Immutable audit record of operations",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 128 },
@@ -140,11 +192,15 @@
     },
     "/admins/{userId}": {
       "schema": "Admin",
-      "description": "Admin authorization registry"
+      "description": "Admin and Super Admin authorization registry"
     },
     "/visaClients/{clientId}": {
       "schema": "VisaClient",
-      "description": "Client visa & stay permit database"
+      "description": "Client visa & stay permit master database"
+    },
+    "/followUpCycles/{cycleId}": {
+      "schema": "FollowUpCycle",
+      "description": "Active, completed, and closed follow-up workflow cycles per client"
     },
     "/masterData/{itemId}": {
       "schema": "MasterDataItem",
@@ -160,11 +216,11 @@
     },
     "/followUpHistory/{followUpId}": {
       "schema": "FollowUpRecord",
-      "description": "Follow-up history records"
+      "description": "Append-only follow-up communication history records"
     },
     "/auditLogs/{logId}": {
       "schema": "AuditLog",
-      "description": "Administrative audit logs"
+      "description": "Immutable administrative audit logs"
     }
   }
 }

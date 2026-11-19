@@ -24,25 +24,45 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onNavigateToTab,
   onOpenClientDetail,
 }) => {
-  const { clients, activeReminders, followUps, auditLogs } = useData();
+  const { clients, activeReminders, followUpCycles, auditLogs } = useData();
 
   // Summary counts
   const totalClients = clients.length;
   const upcomingExpiryCount = activeReminders.length;
-  const pendingFollowUpCount = clients.filter(
-    (c) => !c.statusFollowUp || c.statusFollowUp === 'Belum Follow-up'
-  ).length;
+
+  const activeCycleClientIds = new Set(
+    followUpCycles.filter((cy) => cy.cycleStatus === 'IN_FOLLOW_UP').map((cy) => cy.clientId)
+  );
+
+  const activeFollowUpClients = clients.filter(
+    (c) =>
+      c.cycleStatus === 'IN_FOLLOW_UP' ||
+      activeCycleClientIds.has(c.id) ||
+      c.statusFollowUp === 'Pending Contact' ||
+      c.statusFollowUp === 'Contacted' ||
+      c.statusFollowUp === 'Waiting for Response' ||
+      c.statusFollowUp === 'Interested in Renewal' ||
+      c.statusFollowUp === 'Renewal in Progress' ||
+      c.statusFollowUp === 'Menunggu Balasan'
+  );
+  const pendingFollowUpCount = activeFollowUpClients.length;
+
+  const completedCycleClientIds = new Set(
+    followUpCycles.filter((cy) => cy.cycleStatus === 'COMPLETED').map((cy) => cy.clientId)
+  );
   const completedFollowUpCount = clients.filter(
-    (c) => c.statusFollowUp === 'Sudah Follow-up'
+    (c) =>
+      c.cycleStatus === 'COMPLETED' ||
+      completedCycleClientIds.has(c.id) ||
+      c.statusFollowUp === 'Completed' ||
+      c.statusFollowUp === 'Sudah Follow-up'
   ).length;
 
-  // Section A: Upcoming Stay Permit (Top 5 closest)
+  // Section A: Upcoming Stay Permit (Top 6 closest)
   const topUpcomingReminders = activeReminders.slice(0, 6);
 
-  // Section B: Pending Follow-up
-  const pendingClients = clients
-    .filter((c) => !c.statusFollowUp || c.statusFollowUp === 'Belum Follow-up' || c.statusFollowUp === 'Menunggu Balasan')
-    .slice(0, 6);
+  // Section B: Active Follow-up Queue
+  const pendingClients = activeFollowUpClients.slice(0, 6);
 
   // Section C: Recent Activity (combine recent audit logs and follow-ups)
   const recentActivities = auditLogs.slice(0, 6);
@@ -80,7 +100,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <div className="flex items-center justify-between">
             <div>
               <span className="text-[11px] font-semibold uppercase tracking-wider text-rose-700">
-                Upcoming Stay Permit
+                Stay Permit Reminder
               </span>
               <div className="text-3xl font-extrabold text-rose-900 mt-1.5">
                 {upcomingExpiryCount}
@@ -95,7 +115,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
         </div>
 
-        {/* Pending Follow-up */}
+        {/* Active Follow-up */}
         <div
           onClick={() => onNavigateToTab('followup')}
           className="bg-white p-5 rounded-xl border border-amber-200 shadow-xs hover:border-amber-400 transition-all cursor-pointer group"
@@ -103,7 +123,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <div className="flex items-center justify-between">
             <div>
               <span className="text-[11px] font-semibold uppercase tracking-wider text-amber-700">
-                Pending Follow-up
+                Active Follow Up
               </span>
               <div className="text-3xl font-extrabold text-amber-900 mt-1.5">
                 {pendingFollowUpCount}
@@ -118,7 +138,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
         </div>
 
-        {/* Completed Follow-up */}
+        {/* Completed Renewal Follow-up */}
         <div
           onClick={() => onNavigateToTab('followup')}
           className="bg-white p-5 rounded-xl border border-emerald-200 shadow-xs hover:border-emerald-400 transition-all cursor-pointer group"
@@ -126,7 +146,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <div className="flex items-center justify-between">
             <div>
               <span className="text-[11px] font-semibold uppercase tracking-wider text-emerald-700">
-                Completed Follow-up
+                Completed Renewal
               </span>
               <div className="text-3xl font-extrabold text-emerald-900 mt-1.5">
                 {completedFollowUpCount}
@@ -152,8 +172,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <Bell className="w-4 h-4" />
               </div>
               <div>
-                <h3 className="font-bold text-sm text-[#133D3D]">Upcoming Stay Permit</h3>
-                <p className="text-[11px] text-gray-500">Masa berlaku mendekati tanggal expired (WITA)</p>
+                <h3 className="font-bold text-sm text-[#133D3D]">Stay Permit Reminder Aktif</h3>
+                <p className="text-[11px] text-gray-500">Masa berlaku mendekati atau melewati expired (WITA)</p>
               </div>
             </div>
             <button
@@ -168,45 +188,62 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <div className="flex-1 overflow-x-auto">
             {topUpcomingReminders.length === 0 ? (
               <div className="py-12 text-center text-gray-400 text-xs">
-                Tidak ada Stay Permit yang mendekati expired saat ini.
+                Tidak ada Stay Permit yang masuk daftar reminder saat ini.
               </div>
             ) : (
               <table className="w-full text-left text-xs">
                 <thead className="bg-[#FDF7EB] text-[#133D3D] font-semibold">
                   <tr>
                     <th className="px-3 py-2">Nama Client</th>
-                    <th className="px-3 py-2">No Passport</th>
                     <th className="px-3 py-2">Service</th>
+                    <th className="px-3 py-2">Stage</th>
                     <th className="px-3 py-2">Expired</th>
                     <th className="px-3 py-2 text-right">Sisa Hari</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
-                  {topUpcomingReminders.map(({ client, remainingDays, urgency }) => (
+                  {topUpcomingReminders.map(({ client, remainingDays, stage, priority }) => (
                     <tr
                       key={client.id}
                       onClick={() => onOpenClientDetail(client)}
                       className="hover:bg-[#FDF7EB]/40 cursor-pointer transition-colors"
                     >
-                      <td className="px-3 py-2.5 font-bold text-gray-900">{client.namaClient}</td>
-                      <td className="px-3 py-2.5 font-mono text-blue-900 font-medium">
-                        {client.noPassport}
+                      <td className="px-3 py-2.5 font-bold text-gray-900">
+                        <div>{client.namaClient}</div>
+                        <div className="text-[10px] font-mono text-gray-500 font-normal">{client.noPassport}</div>
                       </td>
                       <td className="px-3 py-2.5 text-gray-700">{client.service}</td>
+                      <td className="px-3 py-2.5">
+                        <span
+                          className={`px-2 py-0.5 rounded-sm text-[10px] font-bold border ${
+                            priority === 'Critical'
+                              ? 'bg-rose-100 text-rose-800 border-rose-200'
+                              : priority === 'High'
+                              ? 'bg-amber-100 text-amber-800 border-amber-200'
+                              : priority === 'Medium'
+                              ? 'bg-blue-100 text-blue-800 border-blue-200'
+                              : 'bg-emerald-100 text-emerald-800 border-emerald-200'
+                          }`}
+                        >
+                          {stage}
+                        </span>
+                      </td>
                       <td className="px-3 py-2.5 font-semibold text-gray-900">
                         {formatDateDisplay(client.staypermit)}
                       </td>
                       <td className="px-3 py-2.5 text-right">
                         <span
                           className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                            urgency === 'urgent'
+                            remainingDays <= 0
+                              ? 'bg-rose-700 text-white'
+                              : priority === 'Critical'
                               ? 'bg-rose-100 text-rose-800'
-                              : urgency === 'warning'
+                              : priority === 'High'
                               ? 'bg-amber-100 text-amber-800'
                               : 'bg-emerald-100 text-emerald-800'
                           }`}
                         >
-                          {remainingDays} Hari
+                          {remainingDays <= 0 ? `Exp (${remainingDays}h)` : `${remainingDays} Hari`}
                         </span>
                       </td>
                     </tr>
@@ -217,7 +254,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
         </div>
 
-        {/* Section B: Pending Follow-up */}
+        {/* Section B: Active Follow-up */}
         <div className="bg-white p-5 rounded-xl border border-[#D6C3A2] shadow-xs flex flex-col">
           <div className="flex items-center justify-between pb-3 border-b border-gray-100 mb-3">
             <div className="flex items-center gap-2">
@@ -225,8 +262,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <Clock className="w-4 h-4" />
               </div>
               <div>
-                <h3 className="font-bold text-sm text-[#133D3D]">Pending Follow-up</h3>
-                <p className="text-[11px] text-gray-500">Client yang belum dihubungi atau menunggu respon</p>
+                <h3 className="font-bold text-sm text-[#133D3D]">Active Follow Up Queue</h3>
+                <p className="text-[11px] text-gray-500">Client yang sedang dalam proses follow-up CS</p>
               </div>
             </div>
             <button
@@ -241,7 +278,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <div className="flex-1 overflow-x-auto">
             {pendingClients.length === 0 ? (
               <div className="py-12 text-center text-gray-400 text-xs">
-                Semua client telah memiliki status follow-up lengkap.
+                Tidak ada antrean Active Follow Up saat ini. Pindahkan client dari Stay Permit Reminder.
               </div>
             ) : (
               <table className="w-full text-left text-xs">
@@ -266,7 +303,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       </td>
                       <td className="px-3 py-2.5">
                         <span className="px-2 py-0.5 rounded-sm text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
-                          {client.statusFollowUp || 'Belum Follow-up'}
+                          {client.statusFollowUp || 'Pending Contact'}
                         </span>
                       </td>
                       <td className="px-3 py-2.5 max-w-[180px] truncate text-gray-600 italic">
